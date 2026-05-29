@@ -61,7 +61,7 @@ def load_model() -> PPO:
       3. Neuester Checkpoint (falls Training unterbrochen)
     """
     candidates = [
-        "./models/refined_model.zip",
+        "./models/best_model.zip",
         MODEL_SAVE_PATH + ".zip",
     ]
 
@@ -99,6 +99,15 @@ def draw_paddle(screen, x: int, y: float, angle_deg: float, color: tuple):
     rect = surf.get_rect(center=(int(x), int(y)))
     screen.blit(surf, rect)
 
+def draw_wall(screen, x: int, y: float, angle_deg: float, color: tuple):
+    """Zeichnet die Mittelwand."""
+    surf = pygame.Surface((WALL_WIDTH, WALL_HEIGHT), pygame.SRCALPHA)
+    pygame.draw.rect(surf, color, (0, 0, WALL_WIDTH, WALL_HEIGHT),
+                     border_radius=4)
+    if abs(angle_deg) > 0.5:
+        surf = pygame.transform.rotate(surf, -angle_deg)
+    rect = surf.get_rect(center=(int(x), int(y)))
+    screen.blit(surf, rect)
 
 def draw_angle_arc(screen, x: int, y: float, angle_deg: float, color: tuple):
     """
@@ -287,6 +296,7 @@ def play():
                     game.player_angle, C_PLAYER)
         draw_paddle(screen, AGENT_PADDLE_X,  game.agent_y,
                     game.agent_angle,  C_AGENT)
+        draw_wall(screen, game.wall_x,game.wall_y,0, C_WHITE)
 
         # Kippwinkel-Anzeige
         if TILTING_ENABLED:

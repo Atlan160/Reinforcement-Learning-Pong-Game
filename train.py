@@ -96,17 +96,38 @@ from pong_env import PongEnv
 #  BENUTZERDEFINIERTER CALLBACK
 # ──────────────────────────────────────────────────────────────
 
+class WinRateEvalCallback(EvalCallback):
+    """
+    Erweitert EvalCallback um eine saubere Siegraten-Auswertung.
+    Zählt Siege/Niederlagen über n_eval_episodes deterministische Spiele.
+    """
+    def _on_step(self) -> bool:
+        result = super()._on_step()
+        
+        # Nach jeder Evaluation die Siegrate berechnen
+        if self.eval_freq > 0 and self.n_calls % self.eval_freq == 0:
+            if len(self.evaluations_results) > 0:
+                last_rewards = self.evaluations_results[-1]
+                wins   = sum(1 for r in last_rewards if r > 0)
+                losses = len(last_rewards) - wins
+                win_rate = wins / len(last_rewards)
+                
+                self.logger.record("eval/eval_win_rate", win_rate)
+                self.logger.record("eval/eval_wins",     wins)
+                self.logger.record("eval/eval_losses",   losses)
+                self.logger.dump(self.num_timesteps)
+                
+                print(f"\n  Eval Siegrate: {win_rate*100:.1f}%  "
+                      f"({wins}W / {losses}L aus {len(last_rewards)} Spielen)")
+        
+        return result
+    
+
 class TrainingLogger(BaseCallback):
     """
     Callback: Wird während des Trainings aufgerufen.
-
-    CALLBACKS sind ein wichtiges Konzept in stable-baselines3.
-    Sie erlauben es, ins Training einzugreifen oder es zu beobachten:
-      • Statistiken loggen
-      • Training vorzeitig abbrechen
-      • Hyperparameter während des Trainings anpassen (Curriculum Learning)
-
-    Dieser Callback gibt regelmäßig einen Fortschrittsbericht aus.
+    Erkennt Episodenenden über den steps-Zähler im Info-Dict,
+    da Monitor's 'episode'-Key mit DummyVecEnv nicht zuverlässig ankommt.
     """
 
     def __init__(self, log_freq: int = 20_000, verbose: int = 0):
@@ -115,20 +136,30 @@ class TrainingLogger(BaseCallback):
         self.episode_rewards   = []
         self.episode_lengths   = []
         self._last_log_step    = 0
+        self.agent_wins        = 0
+        self.bot_wins          = 0
+        self._prev_steps       = {}   # letzter steps-Wert pro Env
+        self._prev_ep_reward   = {}   # letzter episode_reward pro Env
 
     def _on_step(self) -> bool:
-        """
-        Wird NACH jedem Schritt aufgerufen.
-        Return True  → Training fortsetzen
-        Return False → Training abbrechen
-        """
-        # Episodeninfo aus dem Monitor sammeln
-        for info in self.locals.get("infos", []):
-            if "episode" in info:
-                self.episode_rewards.append(info["episode"]["r"])
-                self.episode_lengths.append(info["episode"]["l"])
+        for i, info in enumerate(self.locals.get("infos", [])):
+            curr_steps  = info.get("steps", 0)
+            curr_reward = info.get("episode_reward", 0.0)
+            prev_steps  = self._prev_steps.get(i, 0)
 
-        # Fortschrittsbericht ausgeben
+            # Episodenende erkannt: steps-Zähler ist zurückgesprungen
+            if curr_steps < prev_steps and prev_steps > 10:
+                final_reward = self._prev_ep_reward.get(i, 0.0)
+                self.episode_rewards.append(final_reward)
+                self.episode_lengths.append(prev_steps)
+                if final_reward > 0:
+                    self.agent_wins += 1
+                else:
+                    self.bot_wins += 1
+
+            self._prev_steps[i]     = curr_steps
+            self._prev_ep_reward[i] = curr_reward
+
         steps_since_log = self.num_timesteps - self._last_log_step
         if steps_since_log >= self.log_freq and len(self.episode_rewards) > 0:
             self._last_log_step = self.num_timesteps
@@ -137,22 +168,29 @@ class TrainingLogger(BaseCallback):
             mean_r   = np.mean(self.episode_rewards[-n:])
             mean_len = np.mean(self.episode_lengths[-n:])
             progress = self.num_timesteps / TOTAL_TIMESTEPS * 100
+            total    = self.agent_wins + self.bot_wins
+            win_rate = self.agent_wins / total if total > 0 else 0
 
-            # Fortschrittsbalken (ASCII)
-            bar_len  = 30
-            filled   = int(bar_len * progress / 100)
-            bar      = "█" * filled + "░" * (bar_len - filled)
+            self.logger.record("custom/win_rate",       win_rate)
+            self.logger.record("custom/mean_reward",    mean_r)
+            self.logger.record("custom/mean_ep_length", mean_len)
+            self.logger.dump(self.num_timesteps)
+
+            bar_len = 30
+            filled  = int(bar_len * progress / 100)
+            bar     = "█" * filled + "░" * (bar_len - filled)
 
             print(
                 f"\r[{bar}] {progress:5.1f}%  "
                 f"Schritte: {self.num_timesteps:>8,}  |  "
                 f"Ø Belohnung: {mean_r:+.3f}  |  "
-                f"Ø Epis.-Länge: {mean_len:.0f}",
+                f"Ø Epis.-Länge: {mean_len:.0f}  |  "
+                f"Siegrate: {win_rate*100:.1f}%  "
+                f"({self.agent_wins}W / {self.bot_wins}L)",
                 flush=True
             )
 
-        return True  # Training fortsetzen
-
+        return True
 
 # ──────────────────────────────────────────────────────────────
 #  HAUPT-TRAININGSFUNKTION
@@ -202,7 +240,7 @@ def train():
     # ── PPO-AGENT ERSTELLEN ────────────────────────────────────
     # "MlpPolicy" = Multi-Layer Perceptron Policy
     # Das neuronale Netz hat:
-    #   • Input-Schicht:    obs_dim Neuronen (6 oder 8)
+    #   • Input-Schicht:    obs_dim Neuronen (7 oder 9)
     #   • Versteckte Schichten: NET_ARCH = [256, 256]
     #   • Actor-Kopf:       n_actions Neuronen (Softmax → Wahrscheinlichkeiten)
     #   • Critic-Kopf:      1 Neuron (Wert des Zustands)
@@ -242,13 +280,13 @@ def train():
 
     # 2. Eval-Callback: Evaluiert alle EVAL_FREQ Schritte und
     #    speichert das beste Modell (nach mittlerer Episodenbelohnung)
-    eval_cb = EvalCallback(
+    eval_cb = WinRateEvalCallback(
         eval_env             = eval_env,
         best_model_save_path = "./models/",
         log_path             = LOG_PATH,
         eval_freq            = max(EVAL_FREQ // N_ENVS, 1),
-        n_eval_episodes      = 20,
-        deterministic        = True,   # Beste Aktion, kein Zufall
+        n_eval_episodes      = 50,
+        deterministic        = True,
         render               = False,
         verbose              = 0,
     )
@@ -317,12 +355,12 @@ def continue_training(checkpoint_path: str):
 
     # Callbacks hinzufügen – ohne diese sieht man nichts!
     logger_cb     = TrainingLogger(log_freq=20_000)
-    eval_cb       = EvalCallback(
+    eval_cb       = WinRateEvalCallback(
         eval_env             = eval_env,
         best_model_save_path = "./models/",
         log_path             = LOG_PATH,
         eval_freq            = max(EVAL_FREQ // N_ENVS, 1),
-        n_eval_episodes      = 20,
+        n_eval_episodes      = 50,
         deterministic        = True,
         render               = False,
         verbose              = 0,
@@ -354,7 +392,7 @@ def continue_training(checkpoint_path: str):
 # ──────────────────────────────────────────────────────────────
 
 Commence_training=True
-path="models/basic_model.zip"
+path="models/base_model.zip"
 
 if __name__ == "__main__":
 

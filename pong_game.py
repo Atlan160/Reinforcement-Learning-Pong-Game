@@ -63,6 +63,10 @@ class PongGame:
         self.player_y = float(WINDOW_HEIGHT / 2)   # Links  (Mensch / Bot)
         self.agent_y  = float(WINDOW_HEIGHT / 2)   # Rechts (RL-Agent)
 
+        self.wall_y= float(WINDOW_HEIGHT / 3)   # Y-Position der Wand
+        self.wall_x=float(WINDOW_WIDTH / 2)   # X-Position der Wand
+        self.wall_moving_direction=np.random.choice([1,-1])
+
         # Kippwinkel in Grad (0 = senkrecht)
         self.player_angle = 0.0
         self.agent_angle  = 0.0
@@ -121,7 +125,7 @@ class PongGame:
         
         if self.new_hit==True:
             if np.random.random() < 0.5*(BOT_DIFFICULTY**2):   # Chance für Bot das er die Schlägerstellung variiert
-                self.player_angle = np.random.uniform(-PADDLE_MAX_TILT, PADDLE_MAX_TILT)*max(BOT_DIFFICULTY**2,1)
+                self.player_angle = np.random.uniform(-PADDLE_MAX_TILT, PADDLE_MAX_TILT)*min(BOT_DIFFICULTY**2,1)
             self.new_hit=False
 
     def _move_paddle(self, who: str, action: int):
@@ -149,6 +153,15 @@ class PongGame:
         setattr(self, y_attr,     y)
         setattr(self, angle_attr, angle)
 
+    def move_wall(self):
+        if self.wall_y<=WALL_HEIGHT/2:
+            self.wall_moving_direction*=-1
+        
+        elif self.wall_y>=WINDOW_HEIGHT - WALL_HEIGHT / 2:
+            self.wall_moving_direction*=-1
+        
+        self.wall_y+=WALL_SPEED*self.wall_moving_direction
+
     # ──────────────────────────────────────────────────────────
     #  SPIELSCHRITT (Physik-Update)
     # ──────────────────────────────────────────────────────────
@@ -158,6 +171,7 @@ class PongGame:
         Bewegt den Ball einen Frame weiter und löst alle Kollisionen auf.
 
         Returns:
+        !GEÄNDERT!
           reward (float):
             +1.0  → Agent hat einen Punkt gemacht
             -1.0  → Gegner hat einen Punkt gemacht
@@ -168,6 +182,7 @@ class PongGame:
         self.ball_x += self.ball_vx
         self.ball_y += self.ball_vy
         self.steps  += 1
+        self.move_wall()
 
         return self._handle_collisions()
 
@@ -181,6 +196,7 @@ class PongGame:
         Schlecht gewählte Belohnungen führen zu merkwürdigen Verhaltensweisen.
 
         Hier:
+        !GEÄNDERT!
           +1.0  → Hauptziel (Punkt machen)
           -1.0  → Hauptvermeidung (Punkt kassieren)
           +0.2 → Zwischenziel (Ball überhaupt treffen)
@@ -207,19 +223,43 @@ class PongGame:
             self.ball_x - BALL_SIZE / 2 <= ax + PADDLE_WIDTH / 2 and
             abs(self.ball_y - self.agent_y) <= PADDLE_HEIGHT / 2 + BALL_SIZE / 2
         )
+        ball_hits_wall = (
+            # Ball erreicht die Wand von links ODER rechts
+            self.ball_x + BALL_SIZE / 2 >= self.wall_x - WALL_WIDTH / 2 and
+            self.ball_x - BALL_SIZE / 2 <= self.wall_x + WALL_WIDTH / 2 and
+
+            # Vertikal innerhalb der Wand
+            abs(self.ball_y - self.wall_y) <= WALL_HEIGHT / 2 + BALL_SIZE / 2
+        )
         if ball_hits_agent:
             if self.last_hit=="" or self.last_hit=="player":
                 self._reflect_ball(is_right_paddle=True,
                                 paddle_angle=self.agent_angle,
                                 paddle_x=ax)
-                reward = 0.05   # Kleiner Bonus für Treffer
+                reward = 0.2   # Kleiner Bonus für Treffer
                 self.last_hit="agent"
+
+        if ball_hits_wall:
+            new_state=""
+            if  self.last_hit=="player":
+                self._reflect_ball(is_right_paddle=True,paddle_angle=0,paddle_x=self.wall_x)
+                new_state="agent"
+            elif  self.last_hit=="agent":
+                self._reflect_ball(is_right_paddle=False,paddle_angle=0,paddle_x=self.wall_x)
+                new_state="player"
+            
+            self.last_hit=new_state
 
         # Kleiner kontinuierlicher Reward für gute Y-Positionierung
         # wenn Ball auf Agenten zufliegt
         if self.ball_vx > 0:
-            dist = abs(self.ball_y - self.agent_y) / (PADDLE_HEIGHT / 2)
-            reward += 0.002 * max(0, 1.0 - dist)  # max 0.002 pro Frame
+            # Nähe des Balls zum Schläger (0 = weit weg, 1 = direkt davor)
+            ball_proximity = self.ball_x / WINDOW_WIDTH  # 0 links, 1 rechts
+
+            dist = abs(self.ball_y - self.agent_y) / (WINDOW_HEIGHT / 2)
+            positioning = max(0, 1.0 - dist)
+
+            reward += 0.003 * positioning * ball_proximity
 
         # ── Spieler-Schläger (links) ──────────────────────────
         px = PLAYER_PADDLE_X
@@ -239,10 +279,10 @@ class PongGame:
 
         # ── Punkt gemacht? ────────────────────────────────────
         if self.ball_x > WINDOW_WIDTH + BALL_SIZE:
-            reward = -1.5   # Ball hinter Agent → Spieler/Bot punktet
+            reward = -2   # Ball hinter Agent → Spieler/Bot punktet
 
         elif self.ball_x < -BALL_SIZE:
-            reward = 1.5    # Ball hinter Spieler → Agent punktet
+            reward = 2    # Ball hinter Spieler → Agent punktet
 
         return reward
 
@@ -251,7 +291,7 @@ class PongGame:
     # ──────────────────────────────────────────────────────────
 
     def _reflect_ball(self, is_right_paddle: bool,
-                      paddle_angle: float, paddle_x: float):
+                      paddle_angle: float, paddle_x: float, paddle_width=PADDLE_WIDTH):
         """
         Berechnet die Reflexion des Balls an einem Schläger.
 
@@ -303,19 +343,26 @@ class PongGame:
         # Geschwindigkeit leicht erhöhen (dynamischeres Spiel)
         # aber nach oben begrenzen
         speed     = math.sqrt(self.ball_vx**2 + self.ball_vy**2)
-        max_speed = BALL_INITIAL_SPEED * 2.5
         if speed > 0:
-            new_speed    = min(speed * 1.04, max_speed)
+            new_speed    = min(speed * 1.04, BALL_MAX_SPEED_FACTOR*BALL_INITIAL_SPEED)
             scale        = new_speed / speed
             self.ball_vx *= scale
             self.ball_vy *= scale
 
         # Ball aus dem Schläger herausschieben (verhindert "Stecken")
-        clearance = PADDLE_WIDTH / 2 + BALL_SIZE / 2 + 1
+        clearance = paddle_width / 2 + BALL_SIZE / 2 + 1
         if is_right_paddle:
             self.ball_x = paddle_x - clearance
         else:
             self.ball_x = paddle_x + clearance
+
+        #Korrektur falls Reflektion nicht gut funktioniert hat
+        if is_right_paddle:
+            if self.ball_vx > 0:
+                self.ball_vx = -abs(self.ball_vx)
+        else:
+            if self.ball_vx < 0:
+                self.ball_vx = abs(self.ball_vx)
 
     # ──────────────────────────────────────────────────────────
     #  BEOBACHTUNG FÜR DAS NEURONALE NETZ
@@ -336,23 +383,26 @@ class PongGame:
         Mit Normalisierung: alle Werte ∈ [-1, 1]
         → Das Netz kann sofort mit vernünftigen Gewichten starten
 
-        Beobachtungsvektor (6 oder 8 Werte):
+        Beobachtungsvektor (7 oder 9 Werte):
           [0] ball_x_norm         Ball-Position horizontal
           [1] ball_y_norm         Ball-Position vertikal
           [2] ball_vx_norm        Ball-Geschwindigkeit horizontal
           [3] ball_vy_norm        Ball-Geschwindigkeit vertikal
           [4] agent_y_norm        Agent-Schläger Position
           [5] player_y_norm       Gegner-Schläger Position
-          [6] agent_angle_norm    Agent-Kippwinkel    (nur wenn tilting)
-          [7] player_angle_norm   Gegner-Kippwinkel   (nur wenn tilting)
+          [6] Wall_y              Position der Wand vertikal
+          [7] agent_angle_norm    Agent-Kippwinkel    (nur wenn tilting)
+          [8] player_angle_norm   Gegner-Kippwinkel   (nur wenn tilting)
+
         """
         obs = [
             (self.ball_x  / WINDOW_WIDTH)  * 2 - 1,           # [-1, 1]
             (self.ball_y  / WINDOW_HEIGHT) * 2 - 1,           # [-1, 1]
-            float(np.clip(self.ball_vx / (BALL_INITIAL_SPEED * 3), -1, 1)),
-            float(np.clip(self.ball_vy / (BALL_INITIAL_SPEED * 3), -1, 1)),
+            self.ball_vx / (BALL_MAX_SPEED_FACTOR*BALL_INITIAL_SPEED),  # Maximalgeschwindigkeit als Nenner
+            self.ball_vy / (BALL_MAX_SPEED_FACTOR*BALL_INITIAL_SPEED),  # → exakt [-1, 1] ohne clip()
             (self.agent_y  / WINDOW_HEIGHT) * 2 - 1,          # [-1, 1]
             (self.player_y / WINDOW_HEIGHT) * 2 - 1,          # [-1, 1]
+            (self.wall_y / WINDOW_HEIGHT)*2 -1
         ]
 
         if self.tilting_enabled:
@@ -370,7 +420,7 @@ class PongGame:
     @property
     def obs_dim(self) -> int:
         """Dimension des Beobachtungsvektors."""
-        return 8 if self.tilting_enabled else 6
+        return 9 if self.tilting_enabled else 7
 
     @property
     def n_actions(self) -> int:

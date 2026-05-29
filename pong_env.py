@@ -169,6 +169,9 @@ class PongEnv(gym.Env):
         info = {
             "steps":          self.game.steps,
             "episode_reward": self._episode_reward,
+            "agent_scored":   reward >= 1.0,    # True nur wenn Punkt gemacht
+            "bot_scored":     reward <= -1.0,   # True nur wenn Punkt kassiert
+            "TimeLimit.truncated": truncated,
         }
 
         return self.game.get_observation(), reward, terminated, truncated, info
