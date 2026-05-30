@@ -218,8 +218,13 @@ class PongGame:
         # Kleiner kontinuierlicher Reward für gute Y-Positionierung
         # wenn Ball auf Agenten zufliegt
         if self.ball_vx > 0:
-            dist = abs(self.ball_y - self.agent_y) / (PADDLE_HEIGHT / 2)
-            reward += 0.002 * max(0, 1.0 - dist)  # max 0.002 pro Frame
+            # Nähe des Balls zum Schläger (0 = weit weg, 1 = direkt davor)
+            ball_proximity = self.ball_x / WINDOW_WIDTH  # 0 links, 1 rechts
+
+            dist = abs(self.ball_y - self.agent_y) / (WINDOW_HEIGHT / 2)
+            positioning = max(0, 1.0 - dist)
+
+            reward += 0.003 * positioning * ball_proximity
 
         # ── Spieler-Schläger (links) ──────────────────────────
         px = PLAYER_PADDLE_X
@@ -305,7 +310,7 @@ class PongGame:
         speed     = math.sqrt(self.ball_vx**2 + self.ball_vy**2)
         max_speed = BALL_INITIAL_SPEED * 2.5
         if speed > 0:
-            new_speed    = min(speed * 1.04, max_speed)
+            new_speed    = min(speed * 1.04, BALL_MAX_SPEED_FACTOR*BALL_INITIAL_SPEED)
             scale        = new_speed / speed
             self.ball_vx *= scale
             self.ball_vy *= scale
@@ -317,6 +322,12 @@ class PongGame:
         else:
             self.ball_x = paddle_x + clearance
 
+        if is_right_paddle:
+            if self.ball_vx > 0:
+                self.ball_vx = -abs(self.ball_vx)
+        else:
+            if self.ball_vx < 0:
+                self.ball_vx = abs(self.ball_vx)
     # ──────────────────────────────────────────────────────────
     #  BEOBACHTUNG FÜR DAS NEURONALE NETZ
     # ──────────────────────────────────────────────────────────
@@ -349,8 +360,8 @@ class PongGame:
         obs = [
             (self.ball_x  / WINDOW_WIDTH)  * 2 - 1,           # [-1, 1]
             (self.ball_y  / WINDOW_HEIGHT) * 2 - 1,           # [-1, 1]
-            float(np.clip(self.ball_vx / (BALL_INITIAL_SPEED * 3), -1, 1)),
-            float(np.clip(self.ball_vy / (BALL_INITIAL_SPEED * 3), -1, 1)),
+            self.ball_vx / (BALL_MAX_SPEED_FACTOR*BALL_INITIAL_SPEED),
+            self.ball_vy / (BALL_MAX_SPEED_FACTOR*BALL_INITIAL_SPEED),
             (self.agent_y  / WINDOW_HEIGHT) * 2 - 1,          # [-1, 1]
             (self.player_y / WINDOW_HEIGHT) * 2 - 1,          # [-1, 1]
         ]

@@ -16,7 +16,7 @@ WINDOW_WIDTH   = 800    # Fensterbreite  [px]
 WINDOW_HEIGHT  = 600    # Fensterhöhe    [px]
 FPS            = 60     # Frames/Sekunde (nur beim Spielen mit Pygame)
 
-PADDLE_WIDTH       = 14    # Schlägerbreite         [px]
+PADDLE_WIDTH       = 20    # Schlägerbreite         [px]
 PADDLE_HEIGHT      = 80    # Schlägerhöhe           [px]
 PADDLE_SPEED       = 5     # Bewegung pro Frame     [px]
 PADDLE_MAX_TILT    = 20    # Maximaler Kippwinkel   [Grad, ±]
@@ -24,6 +24,7 @@ PADDLE_TILT_SPEED  = 2     # Kippgeschwindigkeit    [Grad/Frame]
 
 BALL_SIZE          = 10    # Balldurchmesser        [px]
 BALL_INITIAL_SPEED = 5.0   # Startgeschwindigkeit   [px/Frame]
+BALL_MAX_SPEED_FACTOR= 3
 
 # X-Positionen der Schläger (fest)
 PLAYER_PADDLE_X = 30
@@ -91,7 +92,7 @@ N_EPOCHS       = 10       # Epochen pro PPO-Update
 GAMMA          = 0.99     # Discount-Faktor
 GAE_LAMBDA     = 0.95     # GAE-Lambda
 CLIP_RANGE     = 0.2      # PPO Clipping-Parameter ε
-ENT_COEF       = 0.005    # Entropie-Koeffizient
+ENT_COEF       = 0.002    # Entropie-Koeffizient
 
 # Netzwerkarchitektur: Liste von versteckten Schichtgrößen
 # [256, 256] = 2 Schichten mit je 256 Neuronen (Actor UND Critic teilen diese)
@@ -101,7 +102,7 @@ NET_ARCH = [256, 256]
 #  TRAININGS-PARAMETER
 # ──────────────────────────────────────────────────────────────
 
-N_ENVS           = 32          # Parallele Trainings-Umgebungen
+N_ENVS           = 16          # Parallele Trainings-Umgebungen
 TOTAL_TIMESTEPS  = 500*N_ENVS*N_STEPS   # Gesamte Trainingsschritte
                                  # ~10 Min auf moderner CPU
 EVAL_FREQ        = 20_000       # Alle X Schritte evaluieren
