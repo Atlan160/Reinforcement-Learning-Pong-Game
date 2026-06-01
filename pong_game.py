@@ -108,7 +108,7 @@ class PongGame:
         """
         bot_speed = PADDLE_SPEED * BOT_DIFFICULTY
         dead_zone = 5  # Pixel – Bot reagiert nicht auf kleine Abweichungen
-        self.player_angle=0
+        #self.player_angle=0
 
         diff = self.ball_y - self.player_y
 

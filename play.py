@@ -46,6 +46,11 @@ C_AGENT      = (255, 80,  80)    # Rot   – RL-Agent
 C_YELLOW     = (255, 220, 60)
 C_GREEN      = (80,  220, 120)
 
+# ──────────────────────────────────────────────────────────────
+#  BOT SPIELT GEGEN KI
+# ──────────────────────────────────────────────────────────────
+
+WATCH_BOT=True
 
 # ──────────────────────────────────────────────────────────────
 #  MODELL LADEN
@@ -219,25 +224,28 @@ def play():
         # ── SPIELLOGIK (nur wenn kein Ergebnis-Screen) ───────
         if not show_result:
             # 1. Menschliche Eingabe lesen
-            keys = pygame.key.get_pressed()
+            if WATCH_BOT:
+                game.apply_bot_action()
+            else:
+                keys = pygame.key.get_pressed()
 
-            # Bewegung und Kippen getrennt auswerten
-            move_action = PongGame.ACTION_NOTHING
-            tilt_action = PongGame.ACTION_NOTHING
+                # Bewegung und Kippen getrennt auswerten
+                move_action = PongGame.ACTION_NOTHING
+                tilt_action = PongGame.ACTION_NOTHING
 
-            if keys[pygame.K_w]:
-                move_action = PongGame.ACTION_UP
-            elif keys[pygame.K_s]:
-                move_action = PongGame.ACTION_DOWN
+                if keys[pygame.K_w]:
+                    move_action = PongGame.ACTION_UP
+                elif keys[pygame.K_s]:
+                    move_action = PongGame.ACTION_DOWN
 
-            if keys[pygame.K_q] and TILTING_ENABLED:
-                tilt_action = PongGame.ACTION_TILT_CCW
-            elif keys[pygame.K_e] and TILTING_ENABLED:
-                tilt_action = PongGame.ACTION_TILT_CW
+                if keys[pygame.K_q] and TILTING_ENABLED:
+                    tilt_action = PongGame.ACTION_TILT_CCW
+                elif keys[pygame.K_e] and TILTING_ENABLED:
+                    tilt_action = PongGame.ACTION_TILT_CW
 
-            # Beide unabhängig anwenden
-            game.apply_player_action(move_action)
-            game.apply_player_action(tilt_action)
+                # Beide unabhängig anwenden
+                game.apply_player_action(move_action)
+                game.apply_player_action(tilt_action)
 
 
 
@@ -312,7 +320,11 @@ def play():
         screen.blit(a_score, (3 * WINDOW_WIDTH // 4 - a_score.get_width() // 2, 12))
 
         # Labels
-        you_lbl = fonts["small"].render("DU", True, C_PLAYER)
+        if not WATCH_BOT:
+            you_lbl = fonts["small"].render("DU", True, C_PLAYER)
+        if WATCH_BOT:
+            you_lbl = fonts["small"].render("BOT", True, C_PLAYER)
+
         ki_lbl  = fonts["small"].render("KI", True, C_AGENT)
         screen.blit(you_lbl, (WINDOW_WIDTH // 4  - you_lbl.get_width() // 2, 96))
         screen.blit(ki_lbl,  (3 * WINDOW_WIDTH // 4 - ki_lbl.get_width()  // 2, 96))
