@@ -66,8 +66,10 @@ class PongGame:
         # Kippwinkel in Grad (0 = senkrecht)
         self.player_angle = 0.0
         self.agent_angle  = 0.0
-        self.last_hit=""
-        self.new_hit=True
+        self.last_hit="" # Reflexion nur möglich nachdem Gegner geschlagen hat
+        self.new_hit=True #wird genutzt um Schlägerstellung schräg zu machen
+
+
 
         # Zähler
         self.steps = 0
@@ -104,7 +106,7 @@ class PongGame:
         """
         bot_speed = PADDLE_SPEED * BOT_DIFFICULTY
         dead_zone = 5  # Pixel – Bot reagiert nicht auf kleine Abweichungen
-        self.player_angle=0
+        #self.player_angle=0
 
         diff = self.ball_y - self.player_y
 
