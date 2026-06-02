@@ -392,7 +392,7 @@ def continue_training(checkpoint_path: str):
 # ──────────────────────────────────────────────────────────────
 
 Commence_training=True
-path="models/base_model.zip"
+path="models/average_model.zip"
 
 if __name__ == "__main__":
 

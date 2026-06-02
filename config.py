@@ -89,14 +89,14 @@ Parameter-Erklärungen:
                   (Agent probiert auch schlechte Aktionen aus, um zu lernen)
 """
 
-LEARNING_RATE  = 1e-4
+LEARNING_RATE  = 3e-4
 N_STEPS        = 512     # Schritte pro Umgebung vor Update
 BATCH_SIZE     = 256      # Mini-Batch-Größe
 N_EPOCHS       = 10       # Epochen pro PPO-Update
 GAMMA          = 0.99     # Discount-Faktor
 GAE_LAMBDA     = 0.95     # GAE-Lambda
 CLIP_RANGE     = 0.2      # PPO Clipping-Parameter ε
-ENT_COEF       = 0.003    # Entropie-Koeffizient
+ENT_COEF       = 0.007    # Entropie-Koeffizient
 
 # Netzwerkarchitektur: Liste von versteckten Schichtgrößen
 # [256, 256] = 2 Schichten mit je 256 Neuronen (Actor UND Critic teilen diese)

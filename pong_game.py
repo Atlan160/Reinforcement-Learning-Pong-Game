@@ -236,7 +236,7 @@ class PongGame:
                 self._reflect_ball(is_right_paddle=True,
                                 paddle_angle=self.agent_angle,
                                 paddle_x=ax)
-                reward = 0.2   # Kleiner Bonus für Treffer
+                reward += 0.05   # Kleiner Bonus für Treffer
                 self.last_hit="agent"
 
         if ball_hits_wall:
@@ -245,6 +245,7 @@ class PongGame:
                 self._reflect_ball(is_right_paddle=True,paddle_angle=0,paddle_x=self.wall_x)
                 new_state="agent"
             elif  self.last_hit=="agent":
+                reward-=0.1
                 self._reflect_ball(is_right_paddle=False,paddle_angle=0,paddle_x=self.wall_x)
                 new_state="player"
             
@@ -259,7 +260,7 @@ class PongGame:
             dist = abs(self.ball_y - self.agent_y) / (WINDOW_HEIGHT / 2)
             positioning = max(0, 1.0 - dist)
 
-            reward += 0.003 * positioning * ball_proximity
+            reward += 0.0005 * positioning * ball_proximity
 
         # ── Spieler-Schläger (links) ──────────────────────────
         px = PLAYER_PADDLE_X
@@ -279,10 +280,10 @@ class PongGame:
 
         # ── Punkt gemacht? ────────────────────────────────────
         if self.ball_x > WINDOW_WIDTH + BALL_SIZE:
-            reward = -2   # Ball hinter Agent → Spieler/Bot punktet
+            reward = -2.5   # Ball hinter Agent → Spieler/Bot punktet
 
         elif self.ball_x < -BALL_SIZE:
-            reward = 2    # Ball hinter Spieler → Agent punktet
+            reward = 2.5    # Ball hinter Spieler → Agent punktet
 
         return reward
 
